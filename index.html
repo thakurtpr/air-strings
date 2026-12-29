@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Air strings</title>
+<link rel="preload" href="vendor/hands.js" as="script">
 <meta name="claude:search" content="A webcam instrument: pinch with both hands to pull a glowing string out of the air, let go to leave it hanging, then flick it with a fingertip to play a note. Longer strings sound lower. Shows a red and green hand skeleton and a live tracking log over the camera picture. Also called an air harp or hand tracking music toy.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -16,6 +17,7 @@ button.quiet{background:#ffffff1f;color:#fff}
 <style>
 #stage{position:fixed;inset:0;display:grid;place-items:center}
 #c{display:block;width:min(100vw,calc(100dvh*16/9));aspect-ratio:16/9;touch-action:none}
+#c.tall{width:100vw;height:100dvh;aspect-ratio:auto}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(20px,5vw,56px);background:linear-gradient(#0000 25%,#000c 75%);overflow:auto}
 #start>*{flex:none}
 h1{font-size:clamp(36px,7vw,52px);line-height:1.05;margin:0 0 14px}
@@ -24,6 +26,7 @@ ol{margin:0 0 20px;padding-left:1.3em;max-width:54ch}
 #msg{min-height:1.5em;margin:14px 0 0;max-width:60ch;color:#ffe45c}
 #tools{position:fixed;left:12px;bottom:12px;display:flex;gap:8px;opacity:.75}
 #tools:hover,#tools:focus-within{opacity:1}
+@media(orientation:portrait){#tools{bottom:auto;top:12px}}
 #tools button{min-height:44px;padding:0 14px;font-size:14px}
 </style>
 <div id="stage"><canvas id="c" width="1280" height="720" aria-label="Playing area"></canvas></div>
@@ -34,5 +37,5 @@ ol{margin:0 0 20px;padding-left:1.3em;max-width:54ch}
 <p id="msg" role="status">The picture stays on your device.</p>
 </section>
 <div id="tools" hidden><button id="clear" class="quiet">Clear</button><button id="undo" class="quiet">Undo string</button><button id="stop" class="quiet">Stop</button></div>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body></html>

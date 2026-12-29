@@ -1,7 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const canvas = $('c'), ctx = canvas.getContext('2d');
-const W = 1280, H = 720;
+let W = 1280, H = 720;                 // reshaped to fill an upright phone, see fit()
 const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /* ---------- Tuning: change these to taste ---------- */
@@ -113,7 +113,7 @@ function say(left, right, color) {
 /* ---------- Strings ---------- */
 let strings = [], made = 0, sparks = [];
 const lengthOf = s => Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y);
-const noteOf = s => noteFor(lengthOf(s));
+const noteOf = s => noteFor(lengthOf(s) * (W < H ? 1.6 : 1));   // a narrow screen still reaches the low notes
 
 function pull(ax, ay, holdA, bx, by, holdB) {
   if (strings.length >= MAX_STRINGS) strings.shift();
@@ -244,7 +244,7 @@ let mode = 'idle';
 const ptr = new Map();
 const at = e => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height, t: performance.now() }; };
 canvas.addEventListener('pointerdown', e => {
-  if (mode !== 'touch') return;
+  if (mode === 'idle') return;
   try { canvas.setPointerCapture(e.pointerId); } catch {}
   const p = at(e), id = 'p' + e.pointerId;
   ptr.set(e.pointerId, p);
@@ -257,7 +257,7 @@ canvas.addEventListener('pointerdown', e => {
   }
 });
 canvas.addEventListener('pointermove', e => {
-  if (mode !== 'touch') return;
+  if (mode === 'idle') return;
   const q = at(e), p = ptr.get(e.pointerId);
   ptr.set(e.pointerId, q);
   const end = endHeldBy('p' + e.pointerId);
@@ -325,14 +325,14 @@ function drawHand(h) {
   for (const p of h.pts) { ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, 7); ctx.fill(); }
 }
 function drawPanel() {
-  const x = 880, y = 468, w = 396, h = 246;
+  const w = 396, h = 246, x = W - w - 4, y = H - h - 6;
   ctx.fillStyle = '#000000e0'; ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = '#ffffff70'; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
   ctx.beginPath(); ctx.moveTo(x, y + 26); ctx.lineTo(x + w, y + 26); ctx.stroke();
   ctx.font = '700 14px Menlo,Consolas,"DejaVu Sans Mono",monospace';
   ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.fillText('live tracking', x + 9, y + 18);
   ctx.textAlign = 'right'; ctx.fillStyle = '#6dff8b';
-  ctx.fillText(mode === 'cam' ? Math.round(fps) + ' fps  ' + Math.round(ms) + ' ms' : 'no camera', x + w - 9, y + 18);
+  ctx.fillText(mode !== 'cam' ? 'no camera' : tracking ? Math.round(fps) + ' fps  ' + Math.round(ms) + ' ms' : 'loading ' + percent() + '%', x + w - 9, y + 18);
   ctx.textAlign = 'left'; ctx.font = '13px Menlo,Consolas,"DejaVu Sans Mono",monospace'; ctx.fillStyle = '#ffe95e';
   [['hands ' + hands.length, 9], ['points ' + hands.length * 21, 84], ['face –', 186], ['strings ' + strings.length, 262]].forEach(([t, dx]) => ctx.fillText(t, x + dx, y + 45));
   log.forEach((l, i) => {
@@ -367,38 +367,70 @@ function draw(now) {
   });
   ctx.globalAlpha = 1;
   if (mode === 'touch' && !strings.length) label(matchMedia('(pointer:coarse)').matches ? 'Put two fingers down and spread them' : 'Drag to pull a string, then sweep across it', W / 2, H / 2 - 40);
+  if (mode === 'cam' && !tracking) label('Hand tracking ' + (percent() < 100 ? percent() + '%' : 'starting…'), W / 2, H * 0.14);
   if (mode !== 'idle') drawPanel();
   requestAnimationFrame(draw);
 }
 
-/* ---------- Tracker ---------- */
-let tracker = null, stream = null, lastFrame = 0;
+/* ---------- Tracker: downloads as soon as the page opens, then stays on the device ---------- */
+const FILES = {                                   // name: [saved as, download size]
+  'hands_solution_simd_wasm_bin.wasm': ['hands_solution_simd_wasm_bin.wasm.gz', 1811507],
+  'hands_solution_packed_assets.data': ['hands_solution_packed_assets.data.gz', 1819836],
+  'hand_landmark_lite.tflite': ['hand_landmark_lite.tflite.gz', 1762114],
+};
+const TOTAL = Object.values(FILES).reduce((n, f) => n + f[1], 0);
+let tracker = null, stream = null, lastFrame = 0, tracking = false, run = 0, got = 0;
+const percent = () => Math.min(100, Math.floor(100 * got / TOTAL));
+
+async function fetchFile(name) {                  // returns a blob: URL of the unpacked file
+  const url = new URL('vendor/' + FILES[name][0], document.baseURI).href;
+  let store = null, res = null, packed;
+  try { store = await caches.open('air-strings-1'); res = await store.match(url); } catch {}
+  if (res) { packed = await res.blob(); got += packed.size; }
+  else {
+    res = await fetch(url);
+    if (!res.ok) throw new Error(name + ' ' + res.status);
+    const parts = [], reader = res.body.getReader();
+    for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; }
+    packed = new Blob(parts);
+    try { await store?.put(url, new Response(packed)); } catch {}
+  }
+  const raw = await new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+  return URL.createObjectURL(new Blob([raw], { type: name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' }));
+}
 function loadTracker() {
   return tracker ??= (async () => {
-    await new Promise((ok, no) => {
+    got = 0;
+    const script = new Promise((ok, no) => {
       const s = document.createElement('script');
       s.src = 'vendor/hands.js'; s.onload = ok; s.onerror = () => no(new Error('hands.js did not load'));
       document.head.append(s);
     });
-    const t = new Hands({ locateFile: f => new URL('vendor/' + f, document.baseURI).href });
-    t.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+    const names = Object.keys(FILES);
+    const [urls] = await Promise.all([Promise.all(names.map(fetchFile)), script]);
+    const local = Object.fromEntries(names.map((n, i) => [n, urls[i]]));
+    const t = new Hands({ locateFile: f => local[f] || new URL('vendor/' + f, document.baseURI).href });
+    t.setOptions({ maxNumHands: 2, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
     t.onResults(r => {
-      if (mode !== 'cam') return;
+      if (!tracking) return;
       const c = crop(), vw = video.videoWidth, vh = video.videoHeight;
       onHands((r.multiHandLandmarks || []).map(pts => pts.map(p => ({ x: W - (p.x * vw - c.x) * c.k, y: (p.y * vh - c.y) * c.k }))), performance.now());
     });
     await t.initialize();
+    const blank = document.createElement('canvas'); blank.width = 320; blank.height = 240;
+    blank.getContext('2d').fillRect(0, 0, 320, 240);
+    await t.send({ image: blank });               // the slow first pass happens before the player needs it
     return t;
   })().catch(e => { tracker = null; throw e; });
 }
-async function track(t) {
+async function track(t, id) {
   let shown = -1;
-  while (mode === 'cam') {
+  while (mode === 'cam' && id === run) {
     if (video.currentTime !== shown && video.readyState >= 2) {
       shown = video.currentTime;
       const t0 = performance.now();
       try { await t.send({ image: video }); }
-      catch (e) { console.error(e); goHome('The hand tracker stopped. Reload the page and start again.'); return; }
+      catch (e) { console.error(e); if (id === run) goHome('The hand tracker stopped. Reload the page and start again.'); return; }
       const t1 = performance.now();
       ms += (t1 - t0 - ms) * 0.1;
       if (lastFrame) fps += (1000 / Math.max(1, t1 - lastFrame) - fps) * 0.1;
@@ -411,39 +443,52 @@ function reset() { for (const s of strings) if (s.voice) s.voice.gain.value = 0;
 function enter(m) { reset(); mode = m; $('start').hidden = true; $('tools').hidden = false; }
 function goHome(text) {
   if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = null; reset(); mode = 'idle'; demo();
+  stream = null; run++; tracking = false; reset(); mode = 'idle'; demo();
   $('start').hidden = false; $('tools').hidden = true; $('cam').disabled = false; $('msg').textContent = text;
 }
 function demo() {
-  for (const [ax, ay, bx, by] of [[330, 165, 910, 60], [345, 300, 960, 170], [520, 330, 745, 500], [480, 505, 820, 315]]) pull(ax, ay, null, bx, by, null).pulling = false;
+  for (const [ax, ay, bx, by] of [[330, 165, 910, 60], [345, 300, 960, 170], [520, 330, 745, 500], [480, 505, 820, 315]]) pull(ax * W / 1280, H * 0.12 + ay * W / 1280 * (W < H ? 1.5 : 0.85), null, bx * W / 1280, H * 0.12 + by * W / 1280 * (W < H ? 1.5 : 0.85), null).pulling = false;
 }
 $('cam').onclick = async () => {
   startAudio();
-  $('cam').disabled = true; $('msg').textContent = 'Waiting for your camera…';
+  $('cam').disabled = true; $('msg').textContent = 'Allow the camera to begin.';
+  loadTracker().catch(() => {});
+  const id = ++run;
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotAllowedError');
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false });
+    const live = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false });
+    if (id !== run) { live.getTracks().forEach(t => t.stop()); return; }
+    stream = live;
     video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: stream });
     await video.play();
-    $('msg').textContent = 'Loading the hand tracker, about 16 MB the first time…';
+    enter('cam');                                 // picture first, tracking joins when ready
     const t = await loadTracker();
-    fps = ms = lastFrame = 0;
-    enter('cam'); track(t);
+    if (id !== run) return;
+    fps = ms = lastFrame = 0; tracking = true;
+    track(t, id);
   } catch (e) {
     console.error(e);
-    goHome(e.name === 'NotAllowedError' ? 'The camera is blocked here. If you are in the Claude app, open this page in Chrome or Safari and allow the camera.'
+    if (id !== run) return;
+    goHome(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it for this site in your browser settings, then try again. Inside the Claude app, open this page in Chrome or Safari.'
       : e.name === 'NotFoundError' ? 'No camera found on this device.'
       : e.name === 'NotReadableError' ? 'Another app is using the camera. Close it and try again.'
       : 'The hand tracker did not load. Check your connection and try again.');
   }
 };
-$('touch').onclick = () => { startAudio(); enter('touch'); };
+$('touch').onclick = () => { run++; startAudio(); enter('touch'); };
 $('clear').onclick = () => { for (const s of strings) if (s.voice) s.voice.gain.value = 0; strings = []; };
 $('undo').onclick = () => { strings.pop(); };
 $('stop').onclick = () => goHome('Stopped. The camera is off.');
-demo();
-requestAnimationFrame(draw);
-if (matchMedia('(pointer:fine)').matches) {      // computers fetch the tracker early
-  const tell = t => { if (mode === 'idle' && !$('cam').disabled) $('msg').textContent = t; };
-  loadTracker().then(() => tell('Hand tracker ready. The picture stays on your device.'), e => { console.error(e); tell('The hand tracker did not load. Press Start camera to try again.'); });
+function fit() {                                  // 16:9 on wide screens, the whole screen when upright
+  const w = innerWidth, h = innerHeight, tall = h > w;
+  const nw = tall ? 720 : 1280, nh = tall ? Math.round(720 * h / w) : 720;
+  canvas.classList.toggle('tall', tall);
+  if (nw === W && nh === H) return;
+  const kx = nw / W, ky = nh / H;
+  for (const s of strings) for (const e of [s.a, s.b]) { e.x *= kx; e.y *= ky; }
+  canvas.width = W = nw; canvas.height = H = nh;
 }
+addEventListener('resize', fit);
+fit(); demo();
+requestAnimationFrame(draw);
+loadTracker().catch(e => console.error(e));       // Start camera tries again if this fails

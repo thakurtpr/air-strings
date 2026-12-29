@@ -187,6 +187,6 @@ Module['FS_createPath']("/third_party/mediapipe/modules", "palm_detection", true
     }
 
     }
-    loadPackage({"files": [{"filename": "/third_party/mediapipe/modules/hand_landmark/handedness.txt", "start": 0, "end": 11}, {"filename": "/third_party/mediapipe/modules/palm_detection/palm_detection_full.tflite", "start": 11, "end": 2341291}, {"filename": "/third_party/mediapipe/modules/palm_detection/palm_detection_lite.tflite", "start": 2341291, "end": 4326731}], "remote_package_size": 4326731});
+    loadPackage({"files": [{"filename": "/third_party/mediapipe/modules/hand_landmark/handedness.txt", "start": 0, "end": 11}, {"filename": "/third_party/mediapipe/modules/palm_detection/palm_detection_lite.tflite", "start": 11, "end": 1985451}], "remote_package_size": 1985451});
 
   })();
