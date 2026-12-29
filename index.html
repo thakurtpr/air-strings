@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Air strings</title>
+<meta name="claude:search" content="A webcam instrument: pinch with both hands to pull a glowing string out of the air, let go to leave it hanging, then flick it with a fingertip to play a note. Longer strings sound lower. Shows a red and green hand skeleton and a live tracking log over the camera picture. Also called an air harp or hand tracking music toy.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--ink:#fff;--string:#b98cff;--dot:#8dff3c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#000;color:var(--ink);font:16px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow:hidden}
+button{font-family:inherit;font-weight:600;font-size:16px;min-height:48px;padding:0 22px;border-radius:10px;border:0;cursor:pointer;color:#000;background:#fff}
+button:focus-visible{outline:3px solid var(--dot);outline-offset:3px}
+button.quiet{background:#ffffff1f;color:#fff}
+[hidden]{display:none!important}
+</style></head><body>
+<style>
+#stage{position:fixed;inset:0;display:grid;place-items:center}
+#c{display:block;width:min(100vw,calc(100dvh*16/9));aspect-ratio:16/9;touch-action:none}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(20px,5vw,56px);background:linear-gradient(#0000 25%,#000c 75%);overflow:auto}
+#start>*{flex:none}
+h1{font-size:clamp(36px,7vw,52px);line-height:1.05;margin:0 0 14px}
+ol{margin:0 0 20px;padding-left:1.3em;max-width:54ch}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+#msg{min-height:1.5em;margin:14px 0 0;max-width:60ch;color:#ffe45c}
+#tools{position:fixed;left:12px;bottom:12px;display:flex;gap:8px;opacity:.75}
+#tools:hover,#tools:focus-within{opacity:1}
+#tools button{min-height:44px;padding:0 14px;font-size:14px}
+</style>
+<div id="stage"><canvas id="c" width="1280" height="720" aria-label="Playing area"></canvas></div>
+<section id="start">
+<h1>Air strings</h1>
+<ol><li>Pinch with both hands and pull them apart.</li><li>Let go. The string stays in the air.</li><li>Flick it with a fingertip. Longer strings sound lower.</li></ol>
+<div class="row"><button id="cam">Start camera</button><button id="touch" class="quiet">Play without a camera</button></div>
+<p id="msg" role="status">The picture stays on your device.</p>
+</section>
+<div id="tools" hidden><button id="clear" class="quiet">Clear</button><button id="undo" class="quiet">Undo string</button><button id="stop" class="quiet">Stop</button></div>
+<script src="app.js"></script>
+</body></html>
