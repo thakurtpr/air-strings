@@ -17,6 +17,7 @@ button.quiet{background:#ffffff1f;color:#fff}
 <style>
 #stage{position:fixed;inset:0;display:grid;place-items:center}
 #c{display:block;width:min(100vw,calc(100dvh*16/9));aspect-ratio:16/9;touch-action:none}
+#feed{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
 #c.tall{width:100vw;height:100dvh;aspect-ratio:auto}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(20px,5vw,56px);background:linear-gradient(#0000 25%,#000c 75%);overflow:auto}
 #start>*{flex:none}
@@ -37,5 +38,5 @@ ol{margin:0 0 20px;padding-left:1.3em;max-width:54ch}
 <p id="msg" role="status">The picture stays on your device.</p>
 </section>
 <div id="tools" hidden><button id="clear" class="quiet">Clear</button><button id="undo" class="quiet">Undo string</button><button id="stop" class="quiet">Stop</button></div>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body></html>

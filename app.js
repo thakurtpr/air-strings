@@ -346,7 +346,7 @@ function drawPanel() {
 let lastDraw = performance.now(), nextIdle = 0;
 function draw(now) {
   const dt = Math.min(0.05, (now - lastDraw) / 1000); lastDraw = now;
-  if (mode === 'cam' && video.videoWidth) {
+  if (mode === 'cam' && video?.videoWidth) {
     const c = crop();
     ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1);
     ctx.drawImage(video, c.x, c.y, W / c.k, H / c.k, 0, 0, W, H);
@@ -380,6 +380,8 @@ const FILES = {                                   // name: [saved as, download s
   'hand_landmark_lite.tflite': ['hand_landmark_lite.tflite.gz', 1762114],
 };
 const TOTAL = Object.values(FILES).reduce((n, f) => n + f[1], 0);
+let cameraSettled = Promise.resolve(), tap;
+const tapped = new Promise(ok => tap = ok);
 let tracker = null, stream = null, lastFrame = 0, tracking = false, run = 0, got = 0;
 const percent = () => Math.min(100, Math.floor(100 * got / TOTAL));
 
@@ -410,6 +412,8 @@ function loadTracker() {
     });
     const names = Object.keys(FILES);
     const [urls] = await Promise.all([Promise.all(names.map(fetchFile)), script]);
+    await Promise.race([tapped, new Promise(ok => setTimeout(ok, 5000))]);
+    await cameraSettled;                          // starting up freezes the page briefly, so never do it while the camera opens
     const local = Object.fromEntries(names.map((n, i) => [n, urls[i]]));
     const t = new Hands({ locateFile: f => local[f] || new URL('vendor/' + f + '?v=' + VERSION, document.baseURI).href });
     t.setOptions({ maxNumHands: 2, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
@@ -445,25 +449,51 @@ function reset() { for (const s of strings) if (s.voice) s.voice.gain.value = 0;
 function enter(m) { reset(); mode = m; $('start').hidden = true; $('tools').hidden = false; }
 function goHome(text) {
   if (stream) stream.getTracks().forEach(t => t.stop());
+  if (video) video.srcObject = null;
   stream = null; run++; tracking = false; reset(); mode = 'idle'; demo();
   $('start').hidden = false; $('tools').hidden = true; $('cam').disabled = false; $('msg').textContent = text;
 }
 function demo() {
   for (const [ax, ay, bx, by] of [[330, 165, 910, 60], [345, 300, 960, 170], [520, 330, 745, 500], [480, 505, 820, 315]]) pull(ax * W / 1280, H * 0.12 + ay * W / 1280 * (W < H ? 1.5 : 0.85), null, bx * W / 1280, H * 0.12 + by * W / 1280 * (W < H ? 1.5 : 0.85), null).pulling = false;
 }
+async function openCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotAllowedError');
+  const ask = v => navigator.mediaDevices.getUserMedia({ video: v, audio: false });
+  return ask({ facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } })
+    .catch(e => { if (e.name === 'NotAllowedError' || e.name === 'NotFoundError') throw e; return ask({ facingMode: 'user' }); });
+}
+function show(live) {                             // resolves on the first picture, or after 3 s at most
+  stream = live;
+  video ??= document.body.appendChild(Object.assign(document.createElement('video'), { id: 'feed', muted: true, playsInline: true, autoplay: true }));
+  video.srcObject = live;
+  video.play().catch(() => {});
+  return new Promise(ok => {
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(() => ok()); else video.addEventListener('playing', () => ok(), { once: true });
+    setTimeout(ok, 3000);
+  });
+}
 $('cam').onclick = async () => {
   startAudio();
-  $('cam').disabled = true; $('msg').textContent = 'Allow the camera to begin.';
-  loadTracker().catch(() => {});
   const id = ++run;
+  let settle; cameraSettled = new Promise(ok => settle = ok); tap();
+  $('cam').disabled = true; $('msg').textContent = 'Opening the camera…';
+  loadTracker().catch(() => {});
+  let known = 'prompt';
+  try { known = (await navigator.permissions.query({ name: 'camera' })).state; } catch {}
+  if (id !== run) { settle(); return; }
+  if (known === 'prompt') $('msg').textContent = 'Tap Allow when your browser asks for the camera.';
+  const slow = setTimeout(() => {
+    if (id !== run || mode === 'cam') return;
+    run++; settle(); $('cam').disabled = false;
+    $('msg').textContent = known === 'granted' ? 'The camera is not answering. Close other tabs and apps that use it, then press Start camera again.'
+      : 'Still waiting. Tap the icon left of the web address, set Camera to Allow, then press Start camera again.';
+  }, known === 'granted' ? 7000 : 25000);
   try {
-    if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotAllowedError');
-    const live = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false });
+    const live = await openCamera();
     if (id !== run) { live.getTracks().forEach(t => t.stop()); return; }
-    stream = live;
-    video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: stream });
-    await video.play();
     enter('cam');                                 // picture first, tracking joins when ready
+    await show(live);
+    settle();
     const t = await loadTracker();
     if (id !== run) return;
     fps = ms = lastFrame = 0; tracking = true;
@@ -471,12 +501,24 @@ $('cam').onclick = async () => {
   } catch (e) {
     console.error(e);
     if (id !== run) return;
-    goHome(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it for this site in your browser settings, then try again. Inside the Claude app, open this page in Chrome or Safari.'
+    goHome(e.name === 'NotAllowedError' ? 'The camera is blocked. Tap the icon left of the web address, set Camera to Allow, then try again. Inside the Claude app, open this page in Chrome or Safari.'
       : e.name === 'NotFoundError' ? 'No camera found on this device.'
-      : e.name === 'NotReadableError' ? 'Another app is using the camera. Close it and try again.'
+      : e.name === 'NotReadableError' || e.name === 'AbortError' ? 'Another app or tab is using the camera. Close it and try again.'
       : 'The hand tracker did not load. Check your connection and try again.');
-  }
+  } finally { clearTimeout(slow); settle(); }
 };
+// Give the camera back while the page is hidden, so it never blocks another tab or app.
+document.addEventListener('visibilitychange', async () => {
+  if (mode !== 'cam') return;
+  if (document.hidden) { stream?.getTracks().forEach(t => t.stop()); stream = null; return; }
+  if (stream) return;
+  const id = run;
+  try {
+    const live = await openCamera();
+    if (id !== run || document.hidden || stream) { live.getTracks().forEach(t => t.stop()); return; }
+    show(live);
+  } catch (e) { console.error(e); if (id === run) goHome('The camera did not come back. Press Start camera.'); }
+});
 $('touch').onclick = () => { run++; startAudio(); enter('touch'); };
 $('clear').onclick = () => { for (const s of strings) if (s.voice) s.voice.gain.value = 0; strings = []; };
 $('undo').onclick = () => { strings.pop(); };
