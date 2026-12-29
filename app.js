@@ -373,6 +373,7 @@ function draw(now) {
 }
 
 /* ---------- Tracker: downloads as soon as the page opens, then stays on the device ---------- */
+const VERSION = '3';                              // raise this whenever anything in vendor/ changes
 const FILES = {                                   // name: [saved as, download size]
   'hands_solution_simd_wasm_bin.wasm': ['hands_solution_simd_wasm_bin.wasm.gz', 1811507],
   'hands_solution_packed_assets.data': ['hands_solution_packed_assets.data.gz', 1819836],
@@ -383,9 +384,10 @@ let tracker = null, stream = null, lastFrame = 0, tracking = false, run = 0, got
 const percent = () => Math.min(100, Math.floor(100 * got / TOTAL));
 
 async function fetchFile(name) {                  // returns a blob: URL of the unpacked file
-  const url = new URL('vendor/' + FILES[name][0], document.baseURI).href;
+  const url = new URL('vendor/' + FILES[name][0] + '?v=' + VERSION, document.baseURI).href;
   let store = null, res = null, packed;
-  try { store = await caches.open('air-strings-1'); res = await store.match(url); } catch {}
+  try { for (const k of await caches.keys()) if (k.startsWith('air-strings-') && k !== 'air-strings-' + VERSION) await caches.delete(k); } catch {}
+  try { store = await caches.open('air-strings-' + VERSION); res = await store.match(url); } catch {}
   if (res) { packed = await res.blob(); got += packed.size; }
   else {
     res = await fetch(url);
@@ -403,13 +405,13 @@ function loadTracker() {
     got = 0;
     const script = new Promise((ok, no) => {
       const s = document.createElement('script');
-      s.src = 'vendor/hands.js'; s.onload = ok; s.onerror = () => no(new Error('hands.js did not load'));
+      s.src = 'vendor/hands.js?v=' + VERSION; s.onload = ok; s.onerror = () => no(new Error('hands.js did not load'));
       document.head.append(s);
     });
     const names = Object.keys(FILES);
     const [urls] = await Promise.all([Promise.all(names.map(fetchFile)), script]);
     const local = Object.fromEntries(names.map((n, i) => [n, urls[i]]));
-    const t = new Hands({ locateFile: f => local[f] || new URL('vendor/' + f, document.baseURI).href });
+    const t = new Hands({ locateFile: f => local[f] || new URL('vendor/' + f + '?v=' + VERSION, document.baseURI).href });
     t.setOptions({ maxNumHands: 2, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
     t.onResults(r => {
       if (!tracking) return;

@@ -19,4 +19,4 @@ Then open http://localhost:8000 in Chrome. To put it online, upload the folder t
 
 Pinch, flick and colour settings are at the top of `app.js`.
 
-The light tracking model is used so it starts fast on phones. The big files in `vendor/` are gzipped, `app.js` unpacks them and keeps them in the browser's cache storage. If you change one, update its size in `FILES` and the cache name `air-strings-1`.
+The light tracking model is used so it starts fast on phones. The big files in `vendor/` are gzipped, `app.js` unpacks them and keeps them in the browser's cache storage. If you change one, update its size in `FILES`, raise `VERSION`, and raise `app.js?v=` in `index.html`.
