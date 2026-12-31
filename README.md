@@ -17,7 +17,7 @@ Browsers only give the camera to https or localhost:
 
 ## Credits
 Hand tracking is Google MediaPipe Hands (`vendor/`, from npm `@mediapipe/hands`, Apache 2.0).
-The idea of pulling strings out of the air comes from [@yurii17k](https://www.instagram.com/yurii17k/). The first version of this project is at the tag `v1-air-strings`.
+The idea of pulling strings out of the air comes from [@yurii17k](https://www.instagram.com/yurii17k/). The first version of this project is at [commit 161f2b8](https://github.com/thakurtpr/air-strings/tree/161f2b8).
 
 ## Changing things
 Settings are at the top of `app.js`. The big files in `vendor/` are gzipped and cached by the page: if you change one, update its size in `FILES`, raise `VERSION`, and raise `app.js?v=` in `index.html`.
