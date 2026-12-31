@@ -1,42 +1,54 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Air strings</title>
-<link rel="preload" href="vendor/hands.js?v=3" as="script">
-<meta name="claude:search" content="A webcam instrument: pinch with both hands to pull a glowing string out of the air, let go to leave it hanging, then flick it with a fingertip to play a note. Longer strings sound lower. Shows a red and green hand skeleton and a live tracking log over the camera picture. Also called an air harp or hand tracking music toy.">
+<title>Hawa Sitar</title>
+<meta name="description" content="A sitar made of air. Pinch strings out of nothing with your hands, play real ragas, and watch rangoli bloom where you pluck.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#2a0716">
+<link rel="preload" href="vendor/hands.js?v=3" as="script">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600&family=Rozha+One&display=swap" media="print" onload="this.media='all'">
 <style>
-:root{color-scheme:dark;--ink:#fff;--string:#b98cff;--dot:#8dff3c}
+:root{color-scheme:dark;--ground:#2a0716;--gold:#ffc23d;--cream:#fff0cc}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:#000;color:var(--ink);font:16px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow:hidden}
-button{font-family:inherit;font-weight:600;font-size:16px;min-height:48px;padding:0 22px;border-radius:10px;border:0;cursor:pointer;color:#000;background:#fff}
-button:focus-visible{outline:3px solid var(--dot);outline-offset:3px}
-button.quiet{background:#ffffff1f;color:#fff}
+body{margin:0;background:var(--ground);color:var(--cream);font:400 17px/1.5 Mukta,"Helvetica Neue",Arial,sans-serif;overflow:hidden}
+button,.btn{font:600 17px/1.2 Mukta,"Helvetica Neue",Arial,sans-serif;min-height:48px;padding:0 20px;border-radius:24px;border:0;cursor:pointer;color:#2a0716;background:var(--gold);display:inline-flex;align-items:center;text-decoration:none}
+button:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button:disabled{opacity:.55}
+.quiet{background:#fff0cc26;color:var(--cream)}
 [hidden]{display:none!important}
-</style></head><body>
-<style>
 #stage{position:fixed;inset:0;display:grid;place-items:center}
 #c{display:block;width:min(100vw,calc(100dvh*16/9));aspect-ratio:16/9;touch-action:none}
-#feed{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
 #c.tall{width:100vw;height:100dvh;aspect-ratio:auto}
-#start{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(20px,5vw,56px);background:linear-gradient(#0000 25%,#000c 75%);overflow:auto}
+#feed{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(20px,5vw,56px);overflow:auto}
 #start>*{flex:none}
-h1{font-size:clamp(36px,7vw,52px);line-height:1.05;margin:0 0 14px}
-ol{margin:0 0 20px;padding-left:1.3em;max-width:54ch}
+h1{font:400 clamp(46px,9vw,76px)/1 "Rozha One",Georgia,serif;color:var(--gold);margin:0 0 12px}
+ol{margin:0 0 20px;padding-left:1.3em;max-width:46ch}
 .row{display:flex;flex-wrap:wrap;gap:10px}
-#msg{min-height:1.5em;margin:14px 0 0;max-width:60ch;color:#ffe45c}
-#tools{position:fixed;left:12px;bottom:12px;display:flex;gap:8px;opacity:.75}
-#tools:hover,#tools:focus-within{opacity:1}
+#msg{min-height:1.5em;margin:12px 0 0;max-width:56ch}
+#tools{position:fixed;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
+#tools button{pointer-events:auto;min-height:44px;padding:0 14px;font-size:15px;background:#2a0716b8;color:var(--cream)}
+#tools #rec{background:#e11d48;color:#fff}
+#tools #rec.on{background:#fff;color:#a30f31}
 @media(orientation:portrait){#tools{bottom:auto;top:12px}}
-#tools button{min-height:44px;padding:0 14px;font-size:14px}
-</style>
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:var(--cream);color:#2a0716;padding:10px 16px;border-radius:12px;margin:0}
+#result{position:fixed;inset:0;background:#2a0716f2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
+#result video{max-width:100%;max-height:65dvh;border-radius:12px;background:#000}
+#result p{margin:0;max-width:44ch;text-align:center}
+</style></head><body>
 <div id="stage"><canvas id="c" width="1280" height="720" aria-label="Playing area"></canvas></div>
 <section id="start">
-<h1>Air strings</h1>
-<ol><li>Pinch with both hands and pull them apart.</li><li>Let go. The string stays in the air.</li><li>Flick it with a fingertip. Longer strings sound lower.</li></ol>
+<h1>Hawa Sitar</h1>
+<ol><li>Pinch with both hands and pull a string out of the air.</li><li>Let go. It stays there, tuned to the raga.</li><li>Flick it with a fingertip. Hold an end and stretch to slide the note.</li></ol>
 <div class="row"><button id="cam">Start camera</button><button id="touch" class="quiet">Play without a camera</button></div>
 <p id="msg" role="status">The picture stays on your device.</p>
 </section>
-<div id="tools" hidden><button id="clear" class="quiet">Clear</button><button id="undo" class="quiet">Undo string</button><button id="stop" class="quiet">Stop</button></div>
-<script src="app.js?v=4"></script>
+<div id="tools" hidden><button id="rec">Record</button><button id="set">Full set</button><button id="raga">Raag</button><button id="drone" aria-pressed="true">Drone on</button><button id="undo">Undo</button><button id="clear">Clear</button><button id="stop">Exit</button></div>
+<p id="toast" role="status" hidden></p>
+<section id="result" hidden aria-label="Your recording">
+<video id="clip" controls playsinline></video><p id="cliptext"></p>
+<div class="row"><button id="share">Share</button><a id="save" class="btn">Save video</a><button id="again" class="quiet">Close</button></div>
+</section>
+<script src="app.js?v=5"></script>
 </body></html>

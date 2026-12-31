@@ -1,22 +1,23 @@
-# Air strings
+# Hawa Sitar
 
-Pinch with both hands to pull a string, let go to leave it in the air, flick it with a fingertip to play.
+A sitar made of air. Pinch strings out of nothing, flick them to play a raga, and rangoli blooms where you pluck.
 
 **Play it:** https://thakurtpr.github.io/air-strings/
 
+- **Ragas:** Bhairav, Sarang, Yaman, Bhupali and Malkauns. The page opens on the one for your time of day
+- **Notes:** written in Devanagari sargam. String length picks the note, always inside the raga
+- **Meend:** hold the end of a ringing string and stretch it to slide the pitch
+- **Sound:** sitar tone, sympathetic strings and tanpura are all computed in the browser, no samples
+- **Record:** saves a clean vertical video with the sound
+
 ## Run
-Browsers only give the camera to https or localhost, so serve the folder:
+Browsers only give the camera to https or localhost:
 
     python3 -m http.server 8000
 
-Then open http://localhost:8000 in Chrome. To put it online, upload the folder to any static https host.
+## Credits
+Hand tracking is Google MediaPipe Hands (`vendor/`, from npm `@mediapipe/hands`, Apache 2.0).
+The idea of pulling strings out of the air comes from [@yurii17k](https://www.instagram.com/yurii17k/). The first version of this project is at the tag `v1-air-strings`.
 
-## How it works
-- Tracking: Google MediaPipe Hands, 21 points per hand, all in the browser (`vendor/`, from npm `@mediapipe/hands`, Apache 2.0)
-- Notes: 24, from C D E♭ G A♭, C2 to G6. String length picks the note
-- Sound: Karplus-Strong synthesis through the Web Audio API, no samples
-- Graphics: Canvas 2D
-
-Pinch, flick and colour settings are at the top of `app.js`.
-
-The light tracking model is used so it starts fast on phones. The big files in `vendor/` are gzipped, `app.js` unpacks them and keeps them in the browser's cache storage. If you change one, update its size in `FILES`, raise `VERSION`, and raise `app.js?v=` in `index.html`.
+## Changing things
+Settings are at the top of `app.js`. The big files in `vendor/` are gzipped and cached by the page: if you change one, update its size in `FILES`, raise `VERSION`, and raise `app.js?v=` in `index.html`.
