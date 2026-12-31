@@ -1,21 +1,21 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Hawa Sitar</title>
-<meta name="description" content="A sitar made of air. Pinch strings out of nothing with your hands, play real ragas, and watch rangoli bloom where you pluck.">
+<title>Aurora Harp</title>
+<meta name="description" content="A harp made of light. Pinch strings out of the air, pluck them, and send up the northern lights.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#2a0716">
+<meta name="theme-color" content="#050b22">
 <link rel="preload" href="vendor/hands.js?v=3" as="script">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600&family=Rozha+One&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Italiana&display=swap" media="print" onload="this.media='all'">
 <style>
-:root{color-scheme:dark;--ground:#2a0716;--gold:#ffc23d;--cream:#fff0cc}
+:root{color-scheme:dark;--ground:#050b22;--gold:#3dffa8;--cream:#eaf2ff}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--ground);color:var(--cream);font:400 17px/1.5 Mukta,"Helvetica Neue",Arial,sans-serif;overflow:hidden}
-button,.btn{font:600 17px/1.2 Mukta,"Helvetica Neue",Arial,sans-serif;min-height:48px;padding:0 20px;border-radius:24px;border:0;cursor:pointer;color:#2a0716;background:var(--gold);display:inline-flex;align-items:center;text-decoration:none}
+body{margin:0;background:var(--ground);color:var(--cream);font:400 17px/1.5 Figtree,"Helvetica Neue",Arial,sans-serif;overflow:hidden}
+button,.btn{font:600 17px/1.2 Figtree,"Helvetica Neue",Arial,sans-serif;min-height:48px;padding:0 20px;border-radius:24px;border:0;cursor:pointer;color:#050b22;background:var(--gold);display:inline-flex;align-items:center;text-decoration:none}
 button:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
 button:disabled{opacity:.55}
-.quiet{background:#fff0cc26;color:var(--cream)}
+.quiet{background:#eaf2ff26;color:var(--cream)}
 [hidden]{display:none!important}
 #stage{position:fixed;inset:0;display:grid;place-items:center}
 #c{display:block;width:min(100vw,calc(100dvh*16/9));aspect-ratio:16/9;touch-action:none}
@@ -23,32 +23,32 @@ button:disabled{opacity:.55}
 #feed{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(20px,5vw,56px);overflow:auto}
 #start>*{flex:none}
-h1{font:400 clamp(46px,9vw,76px)/1 "Rozha One",Georgia,serif;color:var(--gold);margin:0 0 12px}
+h1{font:400 clamp(46px,9vw,76px)/1 Italiana,"Avenir Next Condensed",Georgia,serif;color:#fff;margin:0 0 12px}
 ol{margin:0 0 20px;padding-left:1.3em;max-width:46ch}
 .row{display:flex;flex-wrap:wrap;gap:10px}
 #msg{min-height:1.5em;margin:12px 0 0;max-width:56ch}
 #tools{position:fixed;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
-#tools button{pointer-events:auto;min-height:44px;padding:0 14px;font-size:15px;background:#2a0716b8;color:var(--cream)}
+#tools button{pointer-events:auto;min-height:44px;padding:0 14px;font-size:15px;background:#050b22b8;color:var(--cream)}
 #tools #rec{background:#e11d48;color:#fff}
 #tools #rec.on{background:#fff;color:#a30f31}
 @media(orientation:portrait){#tools{bottom:auto;top:12px}}
-#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:var(--cream);color:#2a0716;padding:10px 16px;border-radius:12px;margin:0}
-#result{position:fixed;inset:0;background:#2a0716f2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:var(--cream);color:#050b22;padding:10px 16px;border-radius:12px;margin:0}
+#result{position:fixed;inset:0;background:#050b22f2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
 #result video{max-width:100%;max-height:65dvh;border-radius:12px;background:#000}
 #result p{margin:0;max-width:44ch;text-align:center}
 </style></head><body>
 <div id="stage"><canvas id="c" width="1280" height="720" aria-label="Playing area"></canvas></div>
 <section id="start">
-<h1>Hawa Sitar</h1>
-<ol><li>Pinch with both hands and pull a string out of the air.</li><li>Let go. It stays there, tuned to the raga.</li><li>Flick it with a fingertip. Hold an end and stretch to slide the note.</li></ol>
+<h1>Aurora Harp</h1>
+<ol><li>Pinch with both hands and pull a string out of the air.</li><li>Let go. It hangs there, always in tune.</li><li>Pluck it with a fingertip and light up the sky.</li></ol>
 <div class="row"><button id="cam">Start camera</button><button id="touch" class="quiet">Play without a camera</button></div>
 <p id="msg" role="status">The picture stays on your device.</p>
 </section>
-<div id="tools" hidden><button id="rec">Record</button><button id="set">Full set</button><button id="raga">Raag</button><button id="drone" aria-pressed="true">Drone on</button><button id="undo">Undo</button><button id="clear">Clear</button><button id="stop">Exit</button></div>
+<div id="tools" hidden><button id="rec">Record</button><button id="set">Full set</button><button id="sky">Sky</button><button id="drone" aria-pressed="true">Pad on</button><button id="undo">Undo</button><button id="clear">Clear</button><button id="stop">Exit</button></div>
 <p id="toast" role="status" hidden></p>
 <section id="result" hidden aria-label="Your recording">
 <video id="clip" controls playsinline></video><p id="cliptext"></p>
 <div class="row"><button id="share">Share</button><a id="save" class="btn">Save video</a><button id="again" class="quiet">Close</button></div>
 </section>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body></html>
