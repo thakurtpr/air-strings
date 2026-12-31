@@ -7,8 +7,8 @@ A harp made of light. Pinch strings out of the air, pluck them, and send up the 
 - **Hands** become constellations
 - **Plucks** raise a curtain of aurora from the string
 - **Your melody** draws its own constellation: each note flies up and becomes a star, higher notes sit higher
-- **Skies:** Northern, Dawn, Deep and Dream. Each has its own colours and scale, so no note sounds wrong
-- **Sound** is computed in the browser, no samples. Stretch a ringing string to slide the note
+- **Skies:** Northern, Dawn, Deep and Dream. Colours only, the sound is the same in all of them
+- **Sound** is Karplus-Strong plucked strings, computed in the browser with no samples. 24 notes from C D E♭ G A♭
 - **Record** saves a clean vertical video with the sound
 
 ## Run

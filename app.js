@@ -11,132 +11,111 @@ const GRAB_RADIUS = 60;                  // px from a string's end to pick it up
 const MIN_FLICK = 260;                   // px/s, slower crossings are silent
 const MIN_LENGTH = 60;                   // px, shorter strings vanish when let go
 const MAX_STRINGS = 12;
-const LOW = 130.81;                      // Hz, the lowest note (C3)
 const FACE = '"Figtree","Helvetica Neue",Arial,sans-serif';
 
-/* ---------- Skies: each is a scale and its colours. Every note in a scale sounds good with the others ---------- */
-const SKIES = [
-  { name: 'Northern', steps: [0, 2, 4, 7, 9],         colors: ['#3dffa8', '#2ee6d0', '#7dff6b', '#4fb8ff', '#b07bff'], far: '#7a3cff' },
-  { name: 'Dawn',     steps: [0, 2, 4, 7, 9, 11],     colors: ['#ffb65c', '#ff7f7a', '#ff5fa2', '#ffd884', '#ff9a5c', '#e07bff'], far: '#ff3f8e' },
-  { name: 'Deep',     steps: [0, 3, 5, 7, 10],        colors: ['#4f8dff', '#37d0ff', '#8a6bff', '#5af0e0', '#c26bff'], far: '#2b2bff' },
-  { name: 'Dream',    steps: [0, 2, 4, 6, 7, 9, 11],  colors: ['#ff7bd5', '#b98cff', '#7bdcff', '#8dffcf', '#ffe08a', '#ff9ab0', '#9a9bff'], far: '#c03cff' },
-];
-const LETTERS = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
-let sky = 0;
-const colorOf = semi => { const k = SKIES[sky], i = k.steps.indexOf(semi % 12); return k.colors[(i + 1 ? i : 0) % k.colors.length]; };
-
-// Length sets pitch over three octaves (0 to 36 semitones), snapped to the scale.
+/* ---------- Notes: 24 from C, D, E flat, G, A flat (C2 to G6), as in the first Air strings ---------- */
+const STEPS = [0, 2, 3, 7, 8];
 const reach = () => W < H ? 1.6 : 1;     // a narrow screen still reaches the low notes
-const lengthFor = semi => 150 * 7.3 ** ((36 - semi) / 36) / reach();
-function noteFor(len) {
-  const want = Math.max(0, Math.min(36, 36 - 36 * Math.log(Math.max(len, 1) * reach() / 150) / Math.log(7.3)));
-  let best = 0, d = 99;
-  for (let o = 0; o <= 36; o += 12) for (const s of SKIES[sky].steps) if (o + s <= 36 && Math.abs(o + s - want) < d) { d = Math.abs(o + s - want); best = o + s; }
-  return best;
-}
-const freqOf = semi => LOW * 2 ** (semi / 12);
+const noteFor = len => Math.max(0, Math.min(23, Math.round(22 - Math.log(Math.max(len, 1) * reach() / 165) / 0.096)));
+const lengthFor = i => 165 * Math.exp(0.096 * (22 - i)) / reach();
+const noteFreq = i => 440 * 2 ** ((36 + 12 * Math.floor(i / 5) + STEPS[i % 5] - 69) / 12);
+const LETTER = ['C', 'D', 'E♭', 'G', 'A♭'];
 
-/* ---------- Sound: every tone is computed, no samples ---------- */
-let audio = null, bus = null, space = null, droneGain = null, recordTap = null, droneOn = true, droneTimer = 0, droneAt = 0, droneStep = 0;
+/* ---------- Skies: colours only, the sound is the same in all of them ---------- */
+const SKIES = [
+  { name: 'Northern', colors: ['#3dffa8', '#2ee6d0', '#7dff6b', '#4fb8ff', '#b07bff'], far: '#7a3cff' },
+  { name: 'Dawn',     colors: ['#ffb65c', '#ff7f7a', '#ff5fa2', '#ffd884', '#e07bff'], far: '#ff3f8e' },
+  { name: 'Deep',     colors: ['#4f8dff', '#37d0ff', '#8a6bff', '#5af0e0', '#c26bff'], far: '#2b2bff' },
+  { name: 'Dream',    colors: ['#ff7bd5', '#b98cff', '#7bdcff', '#8dffcf', '#ffe08a'], far: '#c03cff' },
+];
+let sky = 0;
+const colorOf = i => SKIES[sky].colors[i % 5];
+
+/* ---------- Sound: Karplus-Strong, no samples ---------- */
+let audio = null, bus = null, recordTap = null;
 const cache = new Map();
-const RATE = 24000;
 
-// A glassy harp: a plucked string with a soft bell an octave and a fifth above it.
-function finish(out, attack, release) {
-  const n = out.length; let peak = 1e-6;
-  for (let i = 0; i < n; i++) { const a = Math.abs(out[i]); if (a > peak) peak = a; }
-  for (let i = 0; i < n; i++) out[i] *= (i < attack ? i / attack : 1) * (i > n - release ? (n - i) / release : 1) / peak;
+function karplus(sr, freq, bright, pick) {
+  const seconds = Math.max(1.6, Math.min(5, 5 - Math.log2(freq / 65) * 0.8));
+  const out = new Float32Array(Math.floor(sr * seconds));
+  const s = 0.5 - 0.42 * bright;                       // loop low-pass: brighter = less damping
+  const period = sr / freq;
+  const n = Math.floor(period - s - 0.1);
+  const frac = period - s - n;
+  const ap = (1 - frac) / (1 + frac);                  // all-pass keeps it in tune
+  const loss = 10 ** (-3 / (freq * seconds));
+  // The pluck: a burst of noise, softened for slow fingers, notched by where it was hit.
+  const line = new Float32Array(n);
+  let low = 0, mean = 0;
+  const k = 0.12 + 0.88 * bright;
+  for (let i = 0; i < n; i++) { low += k * (Math.random() * 2 - 1 - low); line[i] = low; mean += low / n; }
+  const gap = Math.max(1, Math.round(n * Math.min(pick, 1 - pick)));
+  const burst = line.map((v, i) => (v - mean) - 0.8 * (line[(i - gap + n) % n] - mean));
+  line.set(burst);
+  let x1 = 0, ax = 0, ay = 0, peak = 1e-6;
+  for (let i = 0, p = 0; i < out.length; i++) {
+    const x = line[p];
+    out[i] = x;
+    const f = loss * ((1 - s) * x + s * x1); x1 = x;
+    ay = ap * f + ax - ap * ay; ax = f;
+    line[p] = ay;
+    if (++p === n) p = 0;
+    const a = Math.abs(x); if (a > peak) peak = a;
+  }
+  const fade = Math.floor(sr * 0.08);
+  for (let i = 0; i < out.length; i++) {
+    out[i] /= peak;
+    if (i < 40) out[i] *= i / 40;
+    if (i > out.length - fade) out[i] *= (out.length - i) / fade;
+  }
   return out;
 }
-function partial(out, freq, level, decay) {
-  if (freq > RATE * 0.45) return;
-  const w = TAU * freq / RATE, c = 2 * Math.cos(w), k = Math.exp(-decay / RATE);
-  let s1 = 0, s2 = -Math.sin(w), e = level;
-  for (let i = 0; i < out.length; i++) { out[i] += s1 * e; e *= k; const v = c * s1 - s2; s2 = s1; s1 = v; }
-}
-function tone(freq, seconds) {
-  const out = new Float32Array(Math.floor(RATE * seconds));
-  for (let k = 1; k <= 14; k++) partial(out, freq * k, Math.abs(Math.sin(Math.PI * k * 0.29)) / k ** 1.35, 0.9 + 0.55 * k + freq / 700);
-  partial(out, freq * 1.0025, 0.35, 1.1 + freq / 700);          // a second string, a hair sharp, for shimmer
-  partial(out, freq * 3.01, 0.16, 5); partial(out, freq * 5.42, 0.1, 9); partial(out, freq * 8.9, 0.05, 16);
-  return finish(out, 30, RATE * 0.3);
-}
-function pad(freq) {                              // slow warm air underneath
-  const out = new Float32Array(RATE * 9);
-  for (const d of [0.9975, 1, 1.0028]) for (let k = 1; k <= 5; k++) partial(out, freq * k * d, 1 / k ** 1.9, 0.02);
-  return finish(out, RATE * 3.2, RATE * 4.5);
-}
-function bufferFor(semi, long) {
-  const key = semi + (long ? 'd' : '');
-  let buf = cache.get(key);
-  if (!buf && audio) {
-    const f = freqOf(semi), data = long ? pad(f) : tone(f, Math.max(2.4, 4.6 - semi / 18));
-    buf = audio.createBuffer(1, data.length, RATE); buf.copyToChannel(data, 0); cache.set(key, buf);
-  }
-  return buf;
-}
-// The echo of a huge open space, tuned so the scale's own notes hang in the air.
-function tuneSpace() {
-  if (!audio) return;
-  const len = Math.floor(audio.sampleRate * 3.2), ir = audio.createBuffer(2, len, audio.sampleRate);
-  for (let ch = 0; ch < 2; ch++) {
-    const d = ir.getChannelData(ch); let lp = 0;
-    for (let i = 0; i < len; i++) { lp += 0.4 * (Math.random() * 2 - 1 - lp); d[i] = lp * 1.2 * (1 - i / len) ** 3; }
-    for (const o of [12, 24]) for (const s of SKIES[sky].steps) {
-      const w = TAU * freqOf(o + s) * (1 + (ch ? 1 : -1) * 0.0006) / audio.sampleRate, c = 2 * Math.cos(w), k = Math.exp(-1.7 / audio.sampleRate);
-      let s1 = 0, s2 = -Math.sin(w), e = 0.03;
-      for (let i = 0; i < len; i++) { const v = c * s1 - s2; s2 = s1; s1 = v; d[i] += v * e; e *= k; }
-    }
-    for (let i = len - 2000; i < len; i++) d[i] *= (len - i) / 2000;
-  }
-  space.buffer = ir;
-}
+
 function startAudio() {
   if (audio) { audio.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   audio = new AC({ latencyHint: 'interactive' });
-  bus = audio.createGain(); bus.gain.value = 0.6;
-  droneGain = audio.createGain(); droneGain.gain.value = droneOn ? 0.16 : 0;
-  const comp = audio.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
-  const wet = audio.createGain(); wet.gain.value = 0.6;
-  bus.connect(comp); droneGain.connect(comp); comp.connect(audio.destination);
+  bus = audio.createGain(); bus.gain.value = 0.55;
+  const comp = audio.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.ratio.value = 4;
+  const room = audio.createConvolver(), wet = audio.createGain();
+  const len = Math.floor(audio.sampleRate * 2.2), ir = audio.createBuffer(2, len, audio.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c); let lp = 0;
+    for (let i = 0; i < len; i++) { lp += 0.35 * (Math.random() * 2 - 1 - lp); d[i] = lp * (1 - i / len) ** 3; }
+  }
+  room.buffer = ir; wet.gain.value = 0.3;
+  bus.connect(comp); bus.connect(room); room.connect(wet); wet.connect(comp); comp.connect(audio.destination);
   if (audio.createMediaStreamDestination) { recordTap = audio.createMediaStreamDestination(); comp.connect(recordTap); }
   audio.resume();
-  setTimeout(() => {                              // after the tap has been answered
-    space = audio.createConvolver(); tuneSpace(); bus.connect(space); space.connect(wet); wet.connect(comp);
-  }, 60);
 }
-function sound(str, semi, speed) {
+
+function sound(str, note, speed, pick) {
   if (!audio || audio.state !== 'running') return;
-  const force = Math.min(1, speed / 3500), t = audio.currentTime;
-  if (str.voice) { str.voice.g.gain.cancelScheduledValues(t); str.voice.g.gain.setTargetAtTime(0, t, 0.02); }
-  const src = audio.createBufferSource(), g = audio.createGain(), lp = audio.createBiquadFilter();
-  src.buffer = bufferFor(semi); lp.type = 'lowpass'; lp.frequency.value = 1600 + 9000 * force; g.gain.value = 0.25 + 0.75 * force;
-  src.connect(lp); lp.connect(g);
+  const force = Math.min(1, speed / 3500);
+  const b = Math.round(force * 4), q = Math.max(1, Math.round(Math.min(pick, 1 - pick) * 8));
+  const key = note + ':' + b + ':' + q;
+  let buf = cache.get(key);
+  if (!buf) {
+    const data = karplus(audio.sampleRate, noteFreq(note), 0.2 + 0.2 * b, q / 8);
+    buf = audio.createBuffer(1, data.length, audio.sampleRate);
+    buf.copyToChannel(data, 0);
+    if (cache.size > 60) cache.delete(cache.keys().next().value);
+    cache.set(key, buf);
+  }
+  const t = audio.currentTime;
+  if (str.voice) { str.voice.gain.cancelScheduledValues(t); str.voice.gain.setTargetAtTime(0, t, 0.015); }
+  const src = audio.createBufferSource(), g = audio.createGain();
+  src.buffer = buf; g.gain.value = 0.22 + 0.78 * force;
+  src.connect(g);
   if (audio.createStereoPanner) {
-    const p = audio.createStereoPanner(); p.pan.value = Math.max(-0.7, Math.min(0.7, ((str.a.x + str.b.x) / W - 1) * 0.8));
+    const p = audio.createStereoPanner();
+    p.pan.value = Math.max(-0.7, Math.min(0.7, ((str.a.x + str.b.x) / W - 1) * 0.8));
     g.connect(p); p.connect(bus);
   } else g.connect(bus);
-  src.start(); str.voice = { g, src, semi, now: semi };
+  src.start(); str.voice = g;
 }
-// Stretch a ringing string and the note glides.
-function bend(s) {
-  const v = s.voice; if (!v) return;
-  const semi = noteOf(s); if (semi === v.now) return;
-  v.now = semi; v.src.playbackRate.setTargetAtTime(2 ** ((semi - v.semi) / 12), audio.currentTime, 0.07);
-}
-// The pad: root and fifth, with one drifting note of the scale on top.
-function droneTick() {
-  if (!audio || audio.state !== 'running' || mode === 'idle' || !droneOn) return;
-  if (droneAt < audio.currentTime) droneAt = audio.currentTime + 0.1;
-  while (droneAt < audio.currentTime + 1.5) {
-    const k = SKIES[sky].steps, n = droneStep++, src = audio.createBufferSource();
-    src.buffer = bufferFor([0, 7, 12 + k[(n * 2) % k.length]][n % 3], true);
-    src.connect(droneGain); src.start(droneAt); droneAt += 2.1;
-  }
-}
-setInterval(droneTick, 250);
 
 /* ---------- Strings ---------- */
 let strings = [], melody = [], curtains = [], flares = [], dust = [], slot = 0;
@@ -155,7 +134,7 @@ function letGo(id) {
     if (e.hold !== id) continue;
     e.hold = null; s.pulling = false;
     if (lengthOf(s) < MIN_LENGTH) strings = strings.filter(o => o !== s);
-    else { const n = noteOf(s); setTimeout(() => bufferFor(n), 30); }
+    
   }
 }
 function grab(id, x, y) {
@@ -170,15 +149,14 @@ function grab(id, x, y) {
 // One octave of the scale, spread like a harp or an open wing: long and low at the bottom, short and high at the top.
 function fullSet() {
   clearStrings();
-  const notes = [...SKIES[sky].steps.map(s => 12 + s), 24], tall = W < H, idle = mode === 'idle', n = notes.length;
-  const inner = tall ? 120 : 150, wide = inner + lengthFor(12), ox = (idle && !tall ? W * 0.7 : W / 2) - wide * 0.5, oy = H * (idle ? (tall ? 0.42 : 0.74) : tall ? 0.72 : 0.8);
+  const notes = [10, 11, 12, 13, 14, 15], tall = W < H, idle = mode === 'idle', n = notes.length;
+  const inner = tall ? 120 : 150, wide = inner + lengthFor(10), ox = (idle && !tall ? W * 0.7 : W / 2) - wide * 0.5, oy = H * (idle ? (tall ? 0.42 : 0.74) : tall ? 0.72 : 0.8);
   notes.forEach((m, i) => {
     const a = (6 - 74 * i / (n - 1)) * Math.PI / 180, L = lengthFor(m), c = Math.cos(a), q = Math.sin(a);
     pull(ox + c * inner, oy + q * inner, null, ox + c * (inner + L), oy + q * (inner + L), null).pulling = false;
   });
-  if (!idle) notes.forEach((m, i) => setTimeout(() => bufferFor(m), 60 * i));
 }
-function clearStrings() { for (const s of strings) if (s.voice) s.voice.g.gain.value = 0; strings = []; }
+function clearStrings() { for (const s of strings) if (s.voice) s.voice.gain.value = 0; strings = []; }
 
 // Where path p>q crosses the string, as a fraction of its length, or -1.
 function crossing(p, q, s) {
@@ -199,14 +177,14 @@ function flick(p, q, dt, now) {
   }
 }
 function play(s, u, speed, now, quiet) {
-  const semi = noteOf(s), force = Math.min(1, speed / 3500), color = colorOf(semi);
+  const note = noteOf(s), force = Math.min(1, speed / 3500), color = colorOf(note);
   s.last = s.at = now; s.hit = u; s.amp = 6 + 18 * force;
   const x = s.a.x + (s.b.x - s.a.x) * u, y = s.a.y + (s.b.y - s.a.y) * u;
   if (!quiet) {
-    sound(s, semi, speed);
+    sound(s, note, speed, u);
     const tall = W < H, SLOTS = tall ? 8 : 12, i = slot++ % SLOTS;      // this note becomes a star: later is further right, higher is higher up
     if (i === 0) for (const m of melody) m.end = Math.min(m.end, now + 900);
-    melody.push({ i, x: W * (0.13 + 0.74 * i / (SLOTS - 1)) + (Math.random() - 0.5) * W * 0.03, y: H * (tall ? 0.37 : 0.27) - H * (tall ? 0.15 : 0.2) * semi / 36, fx: x, fy: y, at: now, end: now + 12000, color });
+    melody.push({ i, x: W * (0.13 + 0.74 * i / (SLOTS - 1)) + (Math.random() - 0.5) * W * 0.03, y: H * (tall ? 0.37 : 0.27) - H * (tall ? 0.15 : 0.2) * note / 23, fx: x, fy: y, at: now, end: now + 12000, color });
     if (melody.length > 26) melody.shift();
   }
   curtains.push({ ax: s.a.x, ay: s.a.y, bx: s.b.x, by: s.b.y, at: now, color, force, seed: Math.random() * 50 });
@@ -378,15 +356,14 @@ function wave(s, amp, phase) {
 }
 function drawString(s, now) {
   const { a, b } = s, age = Math.max(0, now - s.at) / 1000, amp = s.amp * Math.exp(-age * 1.9), phase = age * 46;
-  const semi = noteOf(s), color = colorOf(semi), held = s.pulling || a.hold || b.hold;
-  if (a.hold || b.hold) bend(s);
+  const note = noteOf(s), color = colorOf(note), held = s.pulling || a.hold || b.hold;
   ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = color;
   for (const [w, o] of [[22, 0.10], [11, 0.22], [5, 0.6]]) { ctx.lineWidth = w; ctx.globalAlpha = Math.min(1, o * (1 + Math.min(1.2, amp / 8))); wave(s, amp, phase); }
   ctx.globalAlpha = 1; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; wave(s, amp, phase);
   const r = 17 + Math.min(12, amp) + 2 * Math.sin(now / 300 + a.x);
   star(a.x, a.y, r, color); star(b.x, b.y, r, color);
   ctx.restore();
-  if (held) plain(LETTERS[semi % 12], (a.x + b.x) / 2, (a.y + b.y) / 2 - 22, 28, '#fff');
+  if (held) plain(LETTER[note % 5], (a.x + b.x) / 2, (a.y + b.y) / 2 - 22, 28, '#fff');
 }
 // Each hand is a constellation: a star on every joint, joined by fine dotted lines.
 const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
@@ -543,7 +520,7 @@ async function track(t, id) {
   }
 }
 function reset() { clearStrings(); curtains = []; flares = []; dust = []; melody = []; slot = 0; hands = []; ptr.clear(); }
-function enter(m) { reset(); mode = m; droneAt = 0; droneStep = 0; $('start').hidden = true; $('tools').hidden = false; }
+function enter(m) { reset(); mode = m; $('start').hidden = true; $('tools').hidden = false; }
 function goHome(text) {
   stopRecording();
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -615,15 +592,11 @@ document.addEventListener('visibilitychange', async () => {
   } catch (e) { console.error(e); if (id === run) goHome('The camera did not come back. Press Start camera.'); }
 });
 $('touch').onclick = () => { run++; startAudio(); enter('touch'); fullSet(); };
-function setSky(i) { sky = i; $('sky').textContent = SKIES[i].name + ' sky'; setTimeout(tuneSpace, 30); }
+function setSky(i) { sky = i; $('sky').textContent = SKIES[i].name + ' sky'; }
 $('sky').onclick = () => setSky((sky + 1) % SKIES.length);
 $('set').onclick = fullSet;
-$('drone').onclick = () => {
-  droneOn = !droneOn; $('drone').textContent = droneOn ? 'Pad on' : 'Pad off'; $('drone').setAttribute('aria-pressed', droneOn);
-  if (audio) droneGain.gain.setTargetAtTime(droneOn ? 0.16 : 0, audio.currentTime, 0.2);
-};
 $('clear').onclick = () => { clearStrings(); melody = []; slot = 0; };
-$('undo').onclick = () => { const s = strings.pop(); if (s?.voice) s.voice.g.gain.value = 0; };
+$('undo').onclick = () => { const s = strings.pop(); if (s?.voice) s.voice.gain.value = 0; };
 $('rec').onclick = () => recorder ? stopRecording() : startRecording();
 $('stop').onclick = () => goHome('Stopped. The camera is off.');
 $('again').onclick = () => { $('clip').pause(); $('result').hidden = true; };
